@@ -116,6 +116,18 @@ const SubmissionModal = ({ onClose, message }) => (
   </div>
 );
 
+const Section = ({ title, icon, children }) => {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 pb-3 border-b border-[#f4793d]">
+        {icon && <span className="text-xl">{icon}</span>}
+        <h2 className="text-xl font-bold text-slate-900">{title}</h2>
+      </div>
+      {children}
+    </div>
+  );
+};
+
 const ProfileValidatorApp = ({ id, onBack }) => {
   const dispatch = useDispatch();
   const { 
@@ -143,35 +155,26 @@ const ProfileValidatorApp = ({ id, onBack }) => {
     }
   }, []);
 
-// In the ProfileValidatorApp component, ensure you're using the latest profile data
-useEffect(() => {
-  if (!id) return;
-  
-  setValidationError(null);
-  setFeedback({});
-  setInitialFeedback({});
-  setShowLetter({});
-  setShowDegree({});
-  setIsEditing(false);
-  setShowSubmissionModal(false);
-  setHasVoted(false);
-  setValidatedFields([]);
+  useEffect(() => {
+    if (!id) return;
+    
+    setValidationError(null);
+    setFeedback({});
+    setInitialFeedback({});
+    setShowLetter({});
+    setShowDegree({});
+    setIsEditing(false);
+    setShowSubmissionModal(false);
+    setHasVoted(false);
+    setValidatedFields([]);
 
-  dispatch(clearSelectedProfile());
-  dispatch(fetchProfileById(id));
-
-  return () => {
     dispatch(clearSelectedProfile());
-  };
-}, [id, dispatch]);
+    dispatch(fetchProfileById(id));
 
-// Add this effect to update user profile data when it changes
-useEffect(() => {
-  const userData = JSON.parse(localStorage.getItem('userData'));
-  if (userData?.profileData) {
-    setUserProfileData(userData.profileData);
-  }
-}, [selectedProfile]); // Add selectedProfile as dependency
+    return () => {
+      dispatch(clearSelectedProfile());
+    };
+  }, [id, dispatch]);
 
   useEffect(() => {
     if (!selectedProfile || !id) return;
@@ -238,94 +241,43 @@ useEffect(() => {
     return votedFields;
   };
 
-const canValidateField = (fieldType, fieldValue, index = null, profileData = null) => {
-  if (!userProfileData || !fieldValue) return false;
-  
-  switch(fieldType) {
-    case 'education-degreeTitle':
-      return userProfileData.education.some(
-        edu => edu.degreeTitle === fieldValue
+  const canValidateField = (fieldType, fieldValue, index = null, profileData = null) => {
+    if (!userProfileData || !fieldValue) return false;
+    
+    // Check if validator's education institute matches this education section's institute
+    if (fieldType.startsWith('education-')) {
+      const validatorHasMatchingInstitute = userProfileData.education?.some(
+        validatorEdu => validatorEdu.institute === profileData?.education?.[index]?.institute
       );
-    case 'education-institute':
-      return userProfileData.education.some(
-        edu => edu.institute === fieldValue
+      return validatorHasMatchingInstitute;
+    }
+    
+    // Check if any of validator's experience matches this experience section
+    if (fieldType.startsWith('experience-')) {
+      const validatorHasMatchingExperience = userProfileData.experience?.some(
+        validatorExp => validatorExp.company === profileData?.experience?.[index]?.company
       );
-    case 'education-startDate':
-    case 'education-endDate':
-      // Validate dates only if institute matches
-      const edu = profileData?.education?.[index];
-      if (!edu) return false;
-      return userProfileData.education.some(
-        validatorEdu => validatorEdu.institute === edu.institute
-      );
-    case 'education-website':
-      return userProfileData.education.some(
-        edu => edu.website === fieldValue
-      );
-    case 'experience-company':
-      return userProfileData.experience.some(
-        exp => exp.company === fieldValue
-      );
-    case 'experience-industry':
-      return userProfileData.experience.some(
-        exp => exp.industry === fieldValue
-      );
-    case 'experience-jobTitle':
-      return userProfileData.experience.some(
-        exp => exp.jobTitle === fieldValue
-      );
-    case 'experience-startDate':
-    case 'experience-endDate':
-      // Validate dates only if company matches
-      const exp = profileData?.experience?.[index];
-      if (!exp) return false;
-      return userProfileData.experience.some(
-        validatorExp => validatorExp.company === exp.company
-      );
-    case 'experience-jobFunctions':
-      return userProfileData.experience.some(validatorExp => 
-        validatorExp.jobFunctions?.some(jf => 
-          fieldValue.includes(jf)
-        )
-      );
-    case 'experience-website':
-      return userProfileData.experience.some(
-        exp => exp.website === fieldValue
-      );
-    case 'education-degreeFile':
-      // Validate file if degree title matches
-      const eduForFile = profileData?.education?.[index];
-      if (!eduForFile) return false;
-      return userProfileData.education.some(
-        validatorEdu => validatorEdu.degreeTitle === eduForFile.degreeTitle
-      );
-    case 'experience-experienceFile':
-      // Validate file if job title matches
-      const expForFile = profileData?.experience?.[index];
-      if (!expForFile) return false;
-      return userProfileData.experience.some(
-        validatorExp => validatorExp.jobTitle === expForFile.jobTitle
-      );
-    default:
-      return false;
-  }
-};
+      return validatorHasMatchingExperience;
+    }
+    
+    return false;
+  };
 
- const InfoField = ({
-  label,
-  value,
-  name,
-  feedback,
-  onFeedbackChange,
-  isLocked,
-  badgeLevel,
-  visibility,
-  isEditing,
-  fieldType,
-  fieldValue,
-  index,
-  profileData
-}) => {
+  const InfoField = ({
+    label,
+    value,
+    name,
+    feedback,
+    onFeedbackChange,
+    isLocked,
+    badgeLevel,
+    visibility,
+    isEditing,
+    fieldType,
+    fieldValue,
+    index,
+    profileData
+  }) => {
     const shouldShowField = visibility === 'Public';
     const canValidate = canValidateField(fieldType, fieldValue, index, profileData);
 
@@ -333,38 +285,36 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
     const isRadioDisabled = !shouldShowRadio || (!isEditing && isLocked);
 
     return (
-      <div className="py-3">
-        <div className="flex items-center gap-2">
+      <div className="space-y-1">
+        <div className="flex items-center gap-1">
           <BadgeIcon badgeLevel={badgeLevel} />
-          <div className="w-full">
-            <label className="text-xs text-gray-500 font-medium uppercase tracking-wider block mb-1">
-              {label}
-              {canValidate && (
-                <span className="ml-2 text-green-600 text-xs">(You can validate)</span>
-              )}
-            </label>
-            {shouldShowField ? (
-              <>
-                <input
-                  type="text"
-                  value={value || ''}
-                  readOnly
-                  className="w-full text-sm font-semibold text-gray-900 bg-gray-100 px-3 py-1.5 rounded border border-gray-300 focus:outline-none cursor-not-allowed"
-                />
-                {shouldShowRadio && (
-                  <RadioGroup
-                    name={name}
-                    value={feedback[name]}
-                    onChange={(e) => onFeedbackChange(name, e.target.value)}
-                    isDisabled={isRadioDisabled}
-                  />
-                )}
-              </>
-            ) : (
-              <div className="text-sm text-gray-500 italic">This field is private</div>
+          <label className="block text-xs font-semibold text-slate-700">
+            {label}
+            {canValidate && (
+              <span className="ml-2 text-green-600 text-xs">(You can validate)</span>
             )}
-          </div>
+          </label>
         </div>
+        {shouldShowField ? (
+          <>
+            <input
+              type="text"
+              value={value || ''}
+              readOnly
+              className="w-full text-sm font-semibold text-gray-900 bg-gray-100 px-3 py-1.5 rounded border border-gray-300 focus:outline-none cursor-not-allowed"
+            />
+            {shouldShowRadio && (
+              <RadioGroup
+                name={name}
+                value={feedback[name]}
+                onChange={(e) => onFeedbackChange(name, e.target.value)}
+                isDisabled={isRadioDisabled}
+              />
+            )}
+          </>
+        ) : (
+          <div className="text-sm text-gray-500 italic">This field is private</div>
+        )}
       </div>
     );
   };
@@ -423,7 +373,7 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
     setIsEditing(true);
   };
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = ()=> {
     setIsEditing(false);
     setFeedback(initialFeedback);
   };
@@ -737,7 +687,7 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
         />
       )}
       
-      <main className="bg-orange-50 min-h-screen p-4 sm:p-6 lg:p-8">
+      <main className="bg-white min-h-screen p-4 sm:p-6 lg:p-8">
         <div className="mb-4">
           <button 
             onClick={onBack}
@@ -750,7 +700,7 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-lg max-w-4xl mx-auto p-6">
+        <form onSubmit={handleSubmit} className="bg-white rounded-lg max-w-6xl mx-auto p-6 shadow-sm border border-gray-100">
           <div className="flex items-center gap-4 mb-6">
             {currentProfile.profilePictureVisibility === 'Public' ? (
               <img
@@ -783,18 +733,29 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-1 space-y-6">
-              <div>
-                <h3 className="text-lg font-semibold text-orange-600 mb-4">Personal Information</h3>
-                {filterFields(personalFields).map((field) => (
-                  <div key={field.key} className="py-3">
-                    <div className="flex items-center gap-2">
-                      <BadgeIcon badgeLevel={field.badgeLevel} />
-                      <div className="w-full">
-                        <label className="text-xs text-gray-500 font-medium uppercase tracking-wider block mb-1">
-                          {field.label}
-                        </label>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {/* Left Column - Personal Information */}
+            <div className="space-y-6">
+              <Section 
+                title="Personal Information" 
+                icon={
+                  <div className="bg-gradient-to-r from-gray-100 to-indigo-100 p-1.5 rounded-lg" >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </div>
+                }
+              >
+                <div className="bg-white rounded-lg p-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {filterFields(personalFields).map((field) => (
+                      <div key={field.key} className="space-y-1">
+                        <div className="flex items-center gap-1">
+                          <BadgeIcon badgeLevel={field.badgeLevel} />
+                          <label className="block text-xs font-semibold text-slate-700">
+                            {field.label}
+                          </label>
+                        </div>
                         {field.visibility === 'Public' ? (
                           <input
                             type="text"
@@ -806,21 +767,31 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
                           <div className="text-sm text-gray-500 italic">This field is private</div>
                         )}
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              </Section>
 
-              <div>
-                <h3 className="text-lg font-semibold text-orange-600 mb-4">Contact Information</h3>
-                {filterFields(contactFields).map((field) => (
-                  <div key={field.key} className="py-3">
-                    <div className="flex items-center gap-2">
-                      <BadgeIcon badgeLevel={field.badgeLevel} />
-                      <div className="w-full">
-                        <label className="text-xs text-gray-500 font-medium uppercase tracking-wider block mb-1">
-                          {field.label}
-                        </label>
+              <Section 
+                title="Contact Information" 
+                icon={
+                  <div className="bg-gradient-to-r from-gray-100 to-indigo-100 p-1.5 rounded-lg" >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                  </div>
+                }
+              >
+                <div className="bg-white rounded-lg p-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {filterFields(contactFields).map((field) => (
+                      <div key={field.key} className="space-y-1">
+                        <div className="flex items-center gap-1">
+                          <BadgeIcon badgeLevel={field.badgeLevel} />
+                          <label className="block text-xs font-semibold text-slate-700">
+                            {field.label}
+                          </label>
+                        </div>
                         {field.visibility === 'Public' ? (
                           <input
                             type="text"
@@ -832,21 +803,31 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
                           <div className="text-sm text-gray-500 italic">This field is private</div>
                         )}
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              </Section>
 
-              <div>
-                <h3 className="text-lg font-semibold text-orange-600 mb-4">Other Information</h3>
-                {filterFields(otherFields).map((field) => (
-                  <div key={field.key} className="py-3">
-                    <div className="flex items-center gap-2">
-                      <BadgeIcon badgeLevel={field.badgeLevel} />
-                      <div className="w-full">
-                        <label className="text-xs text-gray-500 font-medium uppercase tracking-wider block mb-1">
-                          {field.label}
-                        </label>
+              <Section 
+                title="Other Information" 
+                icon={
+                  <div className="bg-gradient-to-r from-gray-100 to-indigo-100 p-1.5 rounded-lg" >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                  </div>
+                }
+              >
+                <div className="bg-white rounded-lg p-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {filterFields(otherFields).map((field) => (
+                      <div key={field.key} className="space-y-1">
+                        <div className="flex items-center gap-1">
+                          <BadgeIcon badgeLevel={field.badgeLevel} />
+                          <label className="block text-xs font-semibold text-slate-700">
+                            {field.label}
+                          </label>
+                        </div>
                         {field.visibility === 'Public' ? (
                           <input
                             type="text"
@@ -858,104 +839,143 @@ const canValidateField = (fieldType, fieldValue, index = null, profileData = nul
                           <div className="text-sm text-gray-500 italic">This field is private</div>
                         )}
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                </div>
+              </Section>
             </div>
 
-            <div className="lg:col-span-2 space-y-6">
-              <div>
-                <h3 className="text-lg font-semibold text-orange-600">Experience</h3>
-                {currentProfile.experience?.map((exp, i) => (
-                  <div key={i} className="mt-4 border-b pb-4">
-                    {filterFields(experienceFields(exp, i)).map((field) => (
-                      <InfoField
-                        key={field.name}
-                        label={field.label}
-                        value={field.value}
-                        name={field.name}
-                        feedback={feedback}
-                        onFeedbackChange={handleFeedbackChange}
-                        isLocked={validatedFields.includes(field.name) && !isEditing}
-                        badgeLevel={field.badgeLevel}
-                        visibility={field.visibility}
-                        isEditing={isEditing}
-                        fieldType={field.fieldType}
-                        fieldValue={field.fieldValue}
-                      />
-                    ))}
-                    {exp.experienceFile && getNestedVisibility('experience', i, 'experienceFile') === 'Public' && (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleFile(setShowLetter, i)}
-                          className="flex items-center gap-2 text-sm text-orange-600 hover:text-orange-800 transition"
-                        >
-                          <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                          </svg>
-                          {showLetter[i] ? 'Hide' : 'View'} Experience Document
-                        </button>
-                        {showLetter[i] && (
-                          <DocumentViewer 
-                            fileUrl={exp.experienceFile} 
-                            onClose={() => toggleFile(setShowLetter, i)} 
-                          />
-                        )}
-                      </div>
-                    )}
+            {/* Right Column - Experience and Education */}
+            <div className="space-y-6">
+              <Section 
+                title="Experience" 
+                icon={
+                  <div className="bg-gradient-to-r from-gray-100 to-gray-200 p-1.5 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
                   </div>
-                ))}
-              </div>
+                }
+              >
+                <div className="space-y-3">
+                  {currentProfile.experience?.map((exp, i) => (
+                    <div key={i} className="bg-white rounded-lg p-3 border border-gray-100">
+                      <div className="mb-3">
+                        <h3 className="text-sm font-semibold text-gray-800">Experience {i + 1}</h3>
+                        <p className="text-gray-500 text-xs">Work experience</p>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filterFields(experienceFields(exp, i)).map((field) => (
+                          <InfoField
+                            key={field.name}
+                            label={field.label}
+                            value={field.value}
+                            name={field.name}
+                            feedback={feedback}
+                            onFeedbackChange={handleFeedbackChange}
+                            isLocked={validatedFields.includes(field.name) && !isEditing}
+                            badgeLevel={field.badgeLevel}
+                            visibility={field.visibility}
+                            isEditing={isEditing}
+                            fieldType={field.fieldType}
+                            fieldValue={field.fieldValue}
+                            index={i}
+                            profileData={currentProfile}
+                          />
+                        ))}
+                      </div>
+                      {exp.experienceFile && getNestedVisibility('experience', i, 'experienceFile') === 'Public' && (
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleFile(setShowLetter, i)}
+                            className="flex items-center gap-2 text-sm text-orange-600 hover:text-orange-800 transition"
+                          >
+                            <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                            </svg>
+                            {showLetter[i] ? 'Hide' : 'View'} Experience Document
+                          </button>
+                          {showLetter[i] && (
+                            <DocumentViewer 
+                              fileUrl={exp.experienceFile} 
+                              onClose={() => toggleFile(setShowLetter, i)} 
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
 
-              <div>
-                <h3 className="text-lg font-semibold text-orange-600">Education</h3>
-                {currentProfile.education?.map((edu, i) => (
-                  <div key={i} className="mt-4 border-b pb-4">
-                    {filterFields(educationFields(edu, i)).map((field) => (
-                      <InfoField
-                        key={field.name}
-                        label={field.label}
-                        value={field.value}
-                        name={field.name}
-                        feedback={feedback}
-                        onFeedbackChange={handleFeedbackChange}
-                        isLocked={validatedFields.includes(field.name) && !isEditing}
-                        badgeLevel={field.badgeLevel}
-                        visibility={field.visibility}
-                        isEditing={isEditing}
-                        fieldType={field.fieldType}
-                        fieldValue={field.fieldValue}
-                      />
-                    ))}
-                    {edu.degreeFile && getNestedVisibility('education', i, 'degreeFile') === 'Public' && (
-                      <div className="mt-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleFile(setShowDegree, i)}
-                          className="flex items-center gap-2 text-sm text-orange-600 hover:text-orange-800 transition"
-                        >
-                          <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
-                          </svg>
-                          {showDegree[i] ? 'Hide' : 'View'} Degree Certificate
-                        </button>
-                        {showDegree[i] && (
-                          <DocumentViewer 
-                            fileUrl={edu.degreeFile} 
-                            onClose={() => toggleFile(setShowDegree, i)} 
-                          />
-                        )}
-                      </div>
-                    )}
+              <Section 
+                title="Education" 
+                icon={
+                  <div className="bg-gradient-to-r from-gray-100 to-gray-200 p-1.5 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path d="M12 14l9-5-9-5-9 5 9 5z" />
+                      <path d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14zm-4 6v-7.5l4-2.222" />
+                    </svg>
                   </div>
-                ))}
-              </div>
+                }
+              >
+                <div className="space-y-3">
+                  {currentProfile.education?.map((edu, i) => (
+                    <div key={i} className="bg-white rounded-lg p-3 border border-gray-100">
+                      <div className="mb-3">
+                        <h3 className="text-sm font-semibold text-gray-800">Education {i + 1}</h3>
+                        <p className="text-gray-500 text-xs">Academic qualifications</p>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filterFields(educationFields(edu, i)).map((field) => (
+                          <InfoField
+                            key={field.name}
+                            label={field.label}
+                            value={field.value}
+                            name={field.name}
+                            feedback={feedback}
+                            onFeedbackChange={handleFeedbackChange}
+                            isLocked={validatedFields.includes(field.name) && !isEditing}
+                            badgeLevel={field.badgeLevel}
+                            visibility={field.visibility}
+                            isEditing={isEditing}
+                            fieldType={field.fieldType}
+                            fieldValue={field.fieldValue}
+                            index={i}
+                            profileData={currentProfile}
+                          />
+                        ))}
+                      </div>
+                      {edu.degreeFile && getNestedVisibility('education', i, 'degreeFile') === 'Public' && (
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleFile(setShowDegree, i)}
+                            className="flex items-center gap-2 text-sm text-orange-600 hover:text-orange-800 transition"
+                          >
+                            <svg className="w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                            </svg>
+                            {showDegree[i] ? 'Hide' : 'View'} Degree Certificate
+                          </button>
+                          {showDegree[i] && (
+                            <DocumentViewer 
+                              fileUrl={edu.degreeFile} 
+                              onClose={() => toggleFile(setShowDegree, i)} 
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </Section>
             </div>
           </div>
 
-          <div className="mt-6 flex justify-end gap-4">
+          <div className="mt-8 pt-6 border-t border-gray-200 flex justify-end gap-4">
             {hasVoted && !isEditing && (
               <button
                 type="button"

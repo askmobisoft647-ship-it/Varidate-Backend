@@ -98,7 +98,8 @@ const newEducationTemplate = {
   endDateVisibility: "Public",
   websiteVisibility: "Public",
   degreeFileVisibility: "Public",
-  isSaved: false
+  isSaved: false,
+  isSubmitted: false
 };
 
 const newExperienceTemplate = {
@@ -119,7 +120,8 @@ const newExperienceTemplate = {
   experienceFileVisibility: "Public",
   jobFunctionsVisibility: "Public",
   industryVisibility: "Public",
-  isSaved: false
+  isSaved: false,
+  isSubmitted: false
 };
 
 const FileUpload = ({ label, onDrop, file, className = "", disabled = false }) => {
@@ -297,40 +299,36 @@ const FieldWrapper = ({ children, fieldName, formData, handleFieldVisibility, is
       {children}
       {fieldName && !isCnicField && !disabled && (
         <div className="flex flex-col gap-1 mt-1 p-2 rounded bg-slate-50">
-          <span className="text-xs font-medium text-slate-600">Visibility:</span>
-          <div className="flex gap-2">
-            {isEducationOrExperience ? (
-              // For Education and Experience sections, only show Public and Private
-              ['Public', 'Private'].map((option) => (
-                <label key={option} className="flex items-center gap-1 text-xs cursor-pointer">
-                  <input
-                    type="radio"
-                    name={`vis-${fieldName}`}
-                    value={option}
-                    checked={visibility === option}
-                    onChange={() => handleFieldVisibility(fieldName, option)}
-                    className="w-3 h-3 text-[#f4793d] border-gray-300 focus:ring-[#f4793d]"
-                  />
-                  <span className="text-slate-700">{option}</span>
-                </label>
-              ))
-            ) : (
-              // For other sections, show all options
-              VISIBILITY_PRESETS.map((option) => (
-                <label key={option} className="flex items-center gap-1 text-xs cursor-pointer">
-                  <input
-                    type="radio"
-                    name={`vis-${fieldName}`}
-                    value={option}
-                    checked={visibility === option}
-                    onChange={() => handleFieldVisibility(fieldName, option)}
-                    className="w-3 h-3 text-[#f4793d] border-gray-300 focus:ring-[#f4793d]"
-                  />
-                  <span className="text-slate-700">{option}</span>
-                </label>
-              ))
-            )}
-          </div>
+          {isEducationOrExperience ? (
+            <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={visibility === "Hide"}
+                onChange={() => handleFieldVisibility(fieldName, visibility === "Hide" ? "Public" : "Hide")}
+                className="w-3 h-3 text-[#f4793d] border-gray-300 focus:ring-[#f4793d]"
+              />
+              <span className="text-slate-700">Hide from others</span>
+            </label>
+          ) : (
+            <>
+              <span className="text-xs font-medium text-slate-600">Visibility:</span>
+              <div className="flex gap-2">
+                {VISIBILITY_PRESETS.map((option) => (
+                  <label key={option} className="flex items-center gap-1 text-xs cursor-pointer">
+                    <input
+                      type="radio"
+                      name={`vis-${fieldName}`}
+                      value={option}
+                      checked={visibility === option}
+                      onChange={() => handleFieldVisibility(fieldName, option)}
+                      className="w-3 h-3 text-[#f4793d] border-gray-300 focus:ring-[#f4793d]"
+                    />
+                    <span className="text-slate-700">{option}</span>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -350,6 +348,11 @@ const UserForm = () => {
   const [showExperienceConfirm, setShowExperienceConfirm] = useState(false);
   const [educationSaved, setEducationSaved] = useState(false);
   const [experienceSaved, setExperienceSaved] = useState(false);
+  const [isInitialSubmission, setIsInitialSubmission] = useState(true);
+  const [nonEditableFields, setNonEditableFields] = useState({
+    education: [],
+    experience: []
+  });
   
   const userEmail = localStorage.getItem('userEmail') || '';
 
@@ -407,6 +410,13 @@ const UserForm = () => {
           const profile = response.data.data;
           setProfileId(profile._id);
           setEditMode(false);
+          setIsInitialSubmission(false);
+
+          // Set non-editable fields from backend
+          setNonEditableFields(profile.lockedFields || {
+            education: [],
+            experience: []
+          });
           
           const fieldVisibilities = {};
           
@@ -482,7 +492,8 @@ const UserForm = () => {
                   endDateVisibility: edu.endDateVisibility || "Public",
                   websiteVisibility: edu.websiteVisibility || "Public",
                   degreeFileVisibility: edu.degreeFileVisibility || "Public",
-                  isSaved: true
+                  isSaved: true,
+                  isSubmitted: edu.isSubmitted || false
                 }))
               : [{ ...newEducationTemplate, id: Date.now().toString() }],
             experience: profile.experience?.length > 0 
@@ -504,7 +515,8 @@ const UserForm = () => {
                   experienceFileVisibility: exp.experienceFileVisibility || "Public",
                   jobFunctionsVisibility: exp.jobFunctionsVisibility || "Public",
                   industryVisibility: exp.industryVisibility || "Public",
-                  isSaved: true
+                  isSaved: true,
+                  isSubmitted: exp.isSubmitted || false
                 }))
               : [{ ...newExperienceTemplate, id: Date.now().toString() }],
           };
@@ -523,6 +535,7 @@ const UserForm = () => {
       } catch (error) {
         console.log('No existing profile found - starting fresh');
         setEditMode(true);
+        setIsInitialSubmission(true);
       } finally {
         setIsLoading(false);
       }
@@ -530,6 +543,37 @@ const UserForm = () => {
 
     checkExistingProfile();
   }, []);
+
+  // Check if a field should be disabled based on whether it's non-editable after submission
+  const isFieldDisabled = (section, fieldName, itemId) => {
+    // Always allow editing in initial submission mode
+    if (isInitialSubmission) return false;
+    
+    // Allow editing for newly added entries (those without saved IDs)
+    if (section === 'education' || section === 'experience') {
+      const item = formData[section].find(item => item.id === itemId);
+      
+      // If item doesn't exist or it's a new unsaved entry, allow editing
+      if (!item || !item.isSaved) return false;
+      
+      // If this is an existing saved entry, check if the specific field should be locked
+      if (item.isSubmitted) {
+        // Define which fields should be locked for submitted entries
+        const educationLockedFields = ['degreeTitle', 'institute', 'startDate'];
+        const experienceLockedFields = ['jobTitle', 'company', 'startDate'];
+        
+        if (section === 'education' && educationLockedFields.includes(fieldName)) {
+          return true;
+        }
+        
+        if (section === 'experience' && experienceLockedFields.includes(fieldName)) {
+          return true;
+        }
+      }
+    }
+    
+    return false;
+  };
 
   const handleFileDrop = (field) => (acceptedFiles) => {
     if (acceptedFiles && acceptedFiles.length > 0 && editMode) {
@@ -602,69 +646,100 @@ const UserForm = () => {
   const handleDynamicChange = (section, index, e) => {
     if (editMode) {
       const { name, value } = e.target;
+      
+      // Check if this field should be non-editable
+      const itemId = formData[section][index].id;
+      if (isFieldDisabled(section, name, itemId)) {
+        return;
+      }
+      
       const updated = [...formData[section]];
       updated[index][name] = value;
+      updated[index].isSaved = false; // Mark as unsaved when changed
+      setFormData(prev => ({ ...prev, [section]: updated }));
+      
+      // Update saved status for the section
       if (section === 'education') {
-        updated[index].isSaved = false;
         setEducationSaved(false);
       } else if (section === 'experience') {
-        updated[index].isSaved = false;
         setExperienceSaved(false);
       }
-      setFormData(prev => ({ ...prev, [section]: updated }));
     }
   };
 
   const handleDynamicDateChange = (section, index, field, date) => {
     if (editMode) {
+      // Check if this field should be non-editable
+      const itemId = formData[section][index].id;
+      if (isFieldDisabled(section, field, itemId)) {
+        return;
+      }
+      
       const updated = [...formData[section]];
       updated[index][field] = date;
+      updated[index].isSaved = false; // Mark as unsaved when changed
+      setFormData(prev => ({ ...prev, [section]: updated }));
+      
+      // Update saved status for the section
       if (section === 'education') {
-        updated[index].isSaved = false;
         setEducationSaved(false);
       } else if (section === 'experience') {
-        updated[index].isSaved = false;
         setExperienceSaved(false);
       }
-      setFormData(prev => ({ ...prev, [section]: updated }));
     }
   };
 
   const handleDynamicFileChange = (section, index, e) => {
     if (editMode) {
+      const fieldName = section === "education" ? "degreeFile" : "experienceFile";
+      
+      // Check if this field should be non-editable
+      const itemId = formData[section][index].id;
+      if (isFieldDisabled(section, fieldName, itemId)) {
+        return;
+      }
+      
       const updated = [...formData[section]];
       if (!e.target.files || e.target.files.length === 0) {
-        updated[index][section === "education" ? "degreeFile" : "experienceFile"] = null;
+        updated[index][fieldName] = null;
       } else {
         const file = e.target.files[0];
-        updated[index][section === "education" ? "degreeFile" : "experienceFile"] = file;
+        updated[index][fieldName] = file;
       }
+      updated[index].isSaved = false; // Mark as unsaved when changed
+      setFormData(prev => ({ ...prev, [section]: updated }));
+      
+      // Update saved status for the section
       if (section === 'education') {
-        updated[index].isSaved = false;
         setEducationSaved(false);
       } else if (section === 'experience') {
-        updated[index].isSaved = false;
         setExperienceSaved(false);
       }
-      setFormData(prev => ({ ...prev, [section]: updated }));
     }
   };
 
   const handleDynamicCheckboxChange = (section, index, field, option) => {
     if (editMode) {
+      // Check if this field should be non-editable
+      const itemId = formData[section][index].id;
+      if (isFieldDisabled(section, field, itemId)) {
+        return;
+      }
+      
       const updated = [...formData[section]];
       const options = updated[index][field] || [];
       updated[index][field] = options.includes(option) 
         ? options.filter(o => o !== option) 
         : [...options, option];
+      updated[index].isSaved = false; // Mark as unsaved when changed
+      setFormData(prev => ({ ...prev, [section]: updated }));
+      
+      // Update saved status for the section
       if (section === 'education') {
-        updated[index].isSaved = false;
         setEducationSaved(false);
       } else if (section === 'experience') {
-        updated[index].isSaved = false;
         setExperienceSaved(false);
       }
-      setFormData(prev => ({ ...prev, [section]: updated }));
     }
   };
 
@@ -683,7 +758,7 @@ const UserForm = () => {
   };
 
   const removeDynamicItem = (section, id) => {
-    if (editMode) {
+    if (editMode && isInitialSubmission) {
       setFormData(prev => ({ 
         ...prev, 
         [section]: prev[section].filter(item => item.id !== id) 
@@ -791,10 +866,10 @@ const UserForm = () => {
   };
 
   const confirmSaveEducation = () => {
-    // Mark all education entries as saved
     const updatedEducation = formData.education.map(edu => ({
       ...edu,
-      isSaved: true
+      isSaved: true,
+      isSubmitted: true // Mark as submitted
     }));
     
     setFormData(prev => ({
@@ -808,10 +883,10 @@ const UserForm = () => {
   };
 
   const confirmSaveExperience = () => {
-    // Mark all experience entries as saved
     const updatedExperience = formData.experience.map(exp => ({
       ...exp,
-      isSaved: true
+      isSaved: true,
+      isSubmitted: true // Mark as submitted
     }));
     
     setFormData(prev => ({
@@ -824,30 +899,26 @@ const UserForm = () => {
     toast.success('Experience information saved successfully!');
   };
 
-const refreshUserData = async () => {
-  try {
-    const token = localStorage.getItem('token');
-    if (!token) return;
+  const refreshUserData = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
 
-    const response = await axiosinstance.get('/verify-token', {
-      headers: { Authorization: `Bearer ${token}` }
-    });
+      const response = await axiosinstance.get('/verify-token', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
 
-    if (response.data.valid) {
-      // Update localStorage with fresh data
-      localStorage.setItem('userData', JSON.stringify(response.data.user));
-      setUserProfileData(response.data.user.profileData);
+      if (response.data.valid) {
+        localStorage.setItem('userData', JSON.stringify(response.data.user));
+      }
+    } catch (error) {
+      console.error('Error refreshing user data:', error);
     }
-  } catch (error) {
-    console.error('Error refreshing user data:', error);
-  }
-};
-
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    // Check if education and experience sections are saved
     if (!educationSaved) {
       toast.error('Please save your education information first');
       return;
@@ -875,7 +946,6 @@ const refreshUserData = async () => {
         formDataToSend.append("profileId", profileId);
       }
 
-      // Add personal info with visibility
       Object.entries(formData.personal).forEach(([field, value]) => {
         if (value !== null && value !== undefined && value !== '') {
           if (field === 'dob' && value) {
@@ -888,18 +958,15 @@ const refreshUserData = async () => {
             formDataToSend.append(field, value);
           }
           
-          // Add visibility for each field (except CNIC which should always be private)
           if (field !== 'cnic') {
             const visibility = formData.fieldVisibilities[field] || 'Public';
             formDataToSend.append(`${field}Visibility`, visibility);
           } else {
-            // CNIC should always be private
             formDataToSend.append(`${field}Visibility`, 'Private');
           }
         }
       });
 
-      // Add files with visibility
       if (files.profilePicture instanceof File) {
         formDataToSend.append('profilePicture', files.profilePicture);
         const visibility = formData.fieldVisibilities['profilePicture'] || 'Public';
@@ -920,14 +987,11 @@ const refreshUserData = async () => {
         formDataToSend.append('resumeVisibility', visibility);
       }
 
-      // Add education with proper visibility for each field
       formData.education.forEach((edu, index) => {
-        // Add basic education fields
         formDataToSend.append(`education[${index}][degreeTitle]`, edu.degreeTitle || '');
         formDataToSend.append(`education[${index}][institute]`, edu.institute || '');
         formDataToSend.append(`education[${index}][website]`, edu.website || '');
         
-        // Add dates
         if (edu.startDate) {
           formDataToSend.append(`education[${index}][startDate]`, edu.startDate.toISOString());
         }
@@ -935,14 +999,15 @@ const refreshUserData = async () => {
           formDataToSend.append(`education[${index}][endDate]`, edu.endDate.toISOString());
         }
         
-        // Add degree file
         if (edu.degreeFile instanceof File) {
           formDataToSend.append(`education[${index}][degreeFile]`, edu.degreeFile);
         } else if (edu.degreeFile?.url) {
           formDataToSend.append(`education[${index}][degreeFile]`, edu.degreeFile.url);
         }
         
-        // Add visibility for each education field
+        // Add isSubmitted flag for education
+        formDataToSend.append(`education[${index}][isSubmitted]`, edu.isSubmitted ? 'true' : 'false');
+        
         const eduFields = ['degreeTitle', 'institute', 'website', 'startDate', 'endDate', 'degreeFile'];
         eduFields.forEach(field => {
           const visibilityKey = `education-${index}-${field}`;
@@ -951,15 +1016,12 @@ const refreshUserData = async () => {
         });
       });
 
-      // Add experience with proper visibility for each field
       formData.experience.forEach((exp, index) => {
-        // Add basic experience fields
         formDataToSend.append(`experience[${index}][jobTitle]`, exp.jobTitle || '');
         formDataToSend.append(`experience[${index}][company]`, exp.company || '');
         formDataToSend.append(`experience[${index}][website]`, exp.website || '');
         formDataToSend.append(`experience[${index}][industry]`, exp.industry || '');
         
-        // Add dates
         if (exp.startDate) {
           formDataToSend.append(`experience[${index}][startDate]`, exp.startDate.toISOString());
         }
@@ -967,21 +1029,21 @@ const refreshUserData = async () => {
           formDataToSend.append(`experience[${index}][endDate]`, exp.endDate.toISOString());
         }
         
-        // Add experience file
         if (exp.experienceFile instanceof File) {
           formDataToSend.append(`experience[${index}][experienceFile]`, exp.experienceFile);
         } else if (exp.experienceFile?.url) {
           formDataToSend.append(`experience[${index}][experienceFile]`, exp.experienceFile.url);
         }
         
-        // Add job functions array
+        // Add isSubmitted flag for experience
+        formDataToSend.append(`experience[${index}][isSubmitted]`, exp.isSubmitted ? 'true' : 'false');
+        
         if (exp.jobFunctions && Array.isArray(exp.jobFunctions)) {
           exp.jobFunctions.forEach((func, funcIndex) => {
             formDataToSend.append(`experience[${index}][jobFunctions][${funcIndex}]`, func);
           });
         }
         
-        // Add visibility for each experience field
         const expFields = ['jobTitle', 'company', 'website', 'industry', 'startDate', 'endDate', 'experienceFile', 'jobFunctions'];
         expFields.forEach(field => {
           const visibilityKey = `experience-${index}-${field}`;
@@ -990,7 +1052,6 @@ const refreshUserData = async () => {
         });
       });
 
-      // Submit the form
       const endpoint = profileId ? '/profile' : '/profile';
       const method = profileId ? 'put' : 'post';
 
@@ -1003,11 +1064,11 @@ const refreshUserData = async () => {
       if (response.data.success) {
         toast.success(profileId ? 'Profile updated successfully!' : 'Profile submitted successfully!');
         
-await refreshUserData();
+        await refreshUserData();
 
         if (profileId) {
           setEditMode(false);
-          // Optionally refresh the data
+          setIsInitialSubmission(false);
           window.location.reload();
         } else {
           setProfileId(response.data.data._id);
@@ -1134,7 +1195,7 @@ await refreshUserData();
           <Section>
             <div>
               <div className="flex items-center justify-between mr-2 border-b border-[#f4793d]">
-                <div className=" flex gap-2">
+                <div className="flex gap-2">
                   <div className="bg-gradient-to-r from-gray-100 to-indigo-100 p-1.5 rounded-lg" >
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-[#f4793d]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -1146,8 +1207,8 @@ await refreshUserData();
                 </div>
 
                 {editMode && (
-                  <div className="mb-4 flex items-center gap-2 p-3  rounded-lg ">
-                    <span className="text-xs font-medium text-gray-700 whitespace-nowrap"> Visibility:</span>
+                  <div className="mb-4 flex items-center gap-2 p-3 rounded-lg">
+                    <span className="text-xs font-medium text-gray-700 whitespace-nowrap">Visibility:</span>
                     <select
                       value={selectedPreset}
                       onChange={(e) => setSelectedPreset(e.target.value)}
@@ -1172,7 +1233,7 @@ await refreshUserData();
                     >
                       Apply
                     </button>
-                  </div>
+                    </div>
                 )}
               </div>
             </div>
@@ -1491,14 +1552,19 @@ await refreshUserData();
                             Saved
                           </span>
                         )}
+                        {edu.isSubmitted && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                            Submitted
+                          </span>
+                        )}
                       </h3>
-                      <p className="text-gray-500 text-xxs">Academic qualifications</p>
+                      <p className="text-gray-500 text-xs">Academic qualifications</p>
                     </div>
-                    {formData.education.length > 1 && editMode && (
+                    {formData.education.length > 1 && editMode && isInitialSubmission && (
                       <button
                         type="button"
                         onClick={() => removeDynamicItem("education", edu.id)}
-                        className="text-gray-400 hover:text-red-500 text-xxs flex items-center gap-0.5 mt-1"
+                        className="text-gray-400 hover:text-red-500 text-xs flex items-center gap-0.5 mt-1"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1514,7 +1580,7 @@ await refreshUserData();
                         fieldName={`education-${index}-degreeTitle`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || edu.isSaved}
+                        disabled={!editMode || isFieldDisabled('education', 'degreeTitle', edu.id)}
                         isEducationOrExperience={true}
                       >
                         <Select
@@ -1524,7 +1590,7 @@ await refreshUserData();
                           onChange={(e) => handleDynamicChange("education", index, e)}
                           options={DEGREE_TITLES}
                           defaultOption="Select Degree"
-                          disabled={!editMode || edu.isSaved}
+                          disabled={!editMode || isFieldDisabled('education', 'degreeTitle', edu.id)}
                         />
                       </FieldWrapper>
 
@@ -1532,39 +1598,22 @@ await refreshUserData();
                         fieldName={`education-${index}-startDate`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || edu.isSaved}
+                        disabled={!editMode || isFieldDisabled('education', 'startDate', edu.id)}
                         isEducationOrExperience={true}
                       >
                         <DateInput
                           label="Start Date"
                           value={edu.startDate}
                           onChange={(date) => handleDynamicDateChange("education", index, "startDate", date)}
-                          disabled={!editMode || edu.isSaved}
+                          disabled={!editMode || isFieldDisabled('education', 'startDate', edu.id)}
                         />
                       </FieldWrapper>
 
-                      <FieldWrapper 
-                        fieldName={`education-${index}-endDate`} 
-                        formData={formData} 
-                        handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode}
-                        isEducationOrExperience={true}
-                      >
-                        <DateInput
-                          label="End Date"
-                          value={edu.endDate}
-                          onChange={(date) => handleDynamicDateChange("education", index, "endDate", date)}
-                          disabled={!editMode}
-                        />
-                      </FieldWrapper>
-                    </div>
-
-                    <div className="space-y-2">
                       <FieldWrapper 
                         fieldName={`education-${index}-institute`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || edu.isSaved}
+                        disabled={!editMode || isFieldDisabled('education', 'institute', edu.id)}
                         isEducationOrExperience={true}
                       >
                         <Select
@@ -1575,7 +1624,24 @@ await refreshUserData();
                           options={INSTITUTES}
                           defaultOption="Select Institute"
                           required
-                          disabled={!editMode || edu.isSaved}
+                          disabled={!editMode || isFieldDisabled('education', 'institute', edu.id)}
+                        />
+                      </FieldWrapper>
+                    </div>
+
+                    <div className="space-y-2">
+                      <FieldWrapper 
+                        fieldName={`education-${index}-endDate`} 
+                        formData={formData} 
+                        handleFieldVisibility={handleFieldVisibility}
+                        disabled={!editMode || isFieldDisabled('education', 'endDate', edu.id)}
+                        isEducationOrExperience={true}
+                      >
+                        <DateInput
+                          label="End Date"
+                          value={edu.endDate}
+                          onChange={(date) => handleDynamicDateChange("education", index, "endDate", date)}
+                          disabled={!editMode || isFieldDisabled('education', 'endDate', edu.id)}
                         />
                       </FieldWrapper>
 
@@ -1583,7 +1649,7 @@ await refreshUserData();
                         fieldName={`education-${index}-website`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode}
+                        disabled={!editMode || isFieldDisabled('education', 'website', edu.id)}
                         isEducationOrExperience={true}
                       >
                         <Input
@@ -1591,7 +1657,7 @@ await refreshUserData();
                           label="Institute Website" 
                           value={edu.website}
                           onChange={(e) => handleDynamicChange("education", index, e)}
-                          disabled={!editMode}
+                          disabled={!editMode || isFieldDisabled('education', 'website', edu.id)}
                         />
                       </FieldWrapper>
 
@@ -1599,7 +1665,7 @@ await refreshUserData();
                         fieldName={`education-${index}-degreeFile`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || edu.isSaved}
+                        disabled={!editMode || isFieldDisabled('education', 'degreeFile', edu.id)}
                         isEducationOrExperience={true}
                       >
                         <FileUpload
@@ -1607,9 +1673,9 @@ await refreshUserData();
                           onDrop={acceptedFiles => handleDynamicFileChange("education", index, { target: { files: acceptedFiles } })}
                           file={edu.degreeFile}
                           className="col-span-2"
-                          disabled={!editMode || edu.isSaved}
+                          disabled={!editMode || isFieldDisabled('education', 'degreeFile', edu.id)}
                         />
-                        {edu.degreeFile && editMode && !edu.isSaved && (
+                        {edu.degreeFile && editMode && (
                           <button
                             type="button"
                             onClick={() => handleDynamicFileChange("education", index, { target: { files: [] } })}
@@ -1682,14 +1748,19 @@ await refreshUserData();
                             Saved
                           </span>
                         )}
+                        {exp.isSubmitted && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                            Submitted
+                          </span>
+                        )}
                       </h3>
-                      <p className="text-gray-500 text-xxs">Work experience</p>
+                      <p className="text-gray-500 text-xs">Work experience</p>
                     </div>
-                    {formData.experience.length > 1 && editMode && (
+                    {formData.experience.length > 1 && editMode && isInitialSubmission && (
                       <button
                         type="button"
                         onClick={() => removeDynamicItem("experience", exp.id)}
-                        className="text-gray-400 hover:text-red-500 text-xxs flex items-center gap-0.5 mt-1"
+                        className="text-gray-400 hover:text-red-500 text-xs flex items-center gap-0.5 mt-1"
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1705,7 +1776,7 @@ await refreshUserData();
                         fieldName={`experience-${index}-jobTitle`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || exp.isSaved}
+                        disabled={!editMode || isFieldDisabled('experience', 'jobTitle', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <Select
@@ -1715,7 +1786,7 @@ await refreshUserData();
                           onChange={(e) => handleDynamicChange("experience", index, e)}
                           options={JOB_TITLES}
                           defaultOption="Select Job Title"
-                          disabled={!editMode || exp.isSaved}
+                          disabled={!editMode || isFieldDisabled('experience', 'jobTitle', exp.id)}
                         />
                       </FieldWrapper>
 
@@ -1723,29 +1794,14 @@ await refreshUserData();
                         fieldName={`experience-${index}-startDate`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || exp.isSaved}
+                        disabled={!editMode || isFieldDisabled('experience', 'startDate', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <DateInput
                           label="Start Date"
                           value={exp.startDate}
                           onChange={(date) => handleDynamicDateChange("experience", index, "startDate", date)}
-                          disabled={!editMode || exp.isSaved}
-                        />
-                      </FieldWrapper>
-
-                      <FieldWrapper 
-                        fieldName={`experience-${index}-endDate`} 
-                        formData={formData} 
-                        handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode}
-                        isEducationOrExperience={true}
-                      >
-                        <DateInput
-                          label="End Date"
-                          value={exp.endDate}
-                          onChange={(date) => handleDynamicDateChange("experience", index, "endDate", date)}
-                          disabled={!editMode}
+                          disabled={!editMode || isFieldDisabled('experience', 'startDate', exp.id)}
                         />
                       </FieldWrapper>
 
@@ -1753,7 +1809,7 @@ await refreshUserData();
                         fieldName={`experience-${index}-company`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || exp.isSaved}
+                        disabled={!editMode || isFieldDisabled('experience', 'company', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <Select
@@ -1764,17 +1820,32 @@ await refreshUserData();
                           options={COMPANIES}
                           defaultOption="Select Company"
                           required
-                          disabled={!editMode || exp.isSaved}
+                          disabled={!editMode || isFieldDisabled('experience', 'company', exp.id)}
                         />
                       </FieldWrapper>
                     </div>
 
                     <div className="space-y-2">
                       <FieldWrapper 
+                        fieldName={`experience-${index}-endDate`} 
+                        formData={formData} 
+                        handleFieldVisibility={handleFieldVisibility}
+                        disabled={!editMode || isFieldDisabled('experience', 'endDate', exp.id)}
+                        isEducationOrExperience={true}
+                      >
+                        <DateInput
+                          label="End Date"
+                          value={exp.endDate}
+                          onChange={(date) => handleDynamicDateChange("experience", index, "endDate", date)}
+                          disabled={!editMode || isFieldDisabled('experience', 'endDate', exp.id)}
+                        />
+                      </FieldWrapper>
+
+                      <FieldWrapper 
                         fieldName={`experience-${index}-website`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode}
+                        disabled={!editMode || isFieldDisabled('experience', 'website', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <Input
@@ -1782,7 +1853,7 @@ await refreshUserData();
                           label="Company Website"
                           value={exp.website}
                           onChange={(e) => handleDynamicChange("experience", index, e)}
-                          disabled={!editMode}
+                          disabled={!editMode || isFieldDisabled('experience', 'website', exp.id)}
                         />
                       </FieldWrapper>
 
@@ -1790,7 +1861,7 @@ await refreshUserData();
                         fieldName={`experience-${index}-experienceFile`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || exp.isSaved}
+                        disabled={!editMode || isFieldDisabled('experience', 'experienceFile', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <FileUpload
@@ -1799,7 +1870,7 @@ await refreshUserData();
                           file={exp.experienceFile}
                           className="col-span-2"
                           accept="application/pdf"
-                          disabled={!editMode || exp.isSaved}
+                          disabled={!editMode || isFieldDisabled('experience', 'experienceFile', exp.id)}
                         />
                       </FieldWrapper>
 
@@ -1807,7 +1878,7 @@ await refreshUserData();
                         fieldName={`experience-${index}-jobFunctions`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode}
+                        disabled={!editMode || isFieldDisabled('experience', 'jobFunctions', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <CheckboxGroup
@@ -1815,7 +1886,7 @@ await refreshUserData();
                           options={JOB_FUNCTIONS}
                           selectedOptions={exp.jobFunctions}
                           onChange={(opt) => handleDynamicCheckboxChange("experience", index, "jobFunctions", opt)}
-                          disabled={!editMode}
+                          disabled={!editMode || isFieldDisabled('experience', 'jobFunctions', exp.id)}
                         />
                       </FieldWrapper>
 
@@ -1823,7 +1894,7 @@ await refreshUserData();
                         fieldName={`experience-${index}-industry`} 
                         formData={formData} 
                         handleFieldVisibility={handleFieldVisibility}
-                        disabled={!editMode || exp.isSaved}
+                        disabled={!editMode || isFieldDisabled('experience', 'industry', exp.id)}
                         isEducationOrExperience={true}
                       >
                         <Select
@@ -1833,7 +1904,7 @@ await refreshUserData();
                           onChange={(e) => handleDynamicChange("experience", index, e)}
                           options={INDUSTRIES}
                           defaultOption="Select Industry"
-                          disabled={!editMode || exp.isSaved}
+                          disabled={!editMode || isFieldDisabled('experience', 'industry', exp.id)}
                         />
                       </FieldWrapper>
                     </div>
@@ -1842,7 +1913,7 @@ await refreshUserData();
               ))}
 
               {editMode && (
-                <div className="flex flex-col md:flex-row gap-3">
+                <div className="flex flex-col md:flexRow gap-3">
                   <button
                     type="button"
                     onClick={() => addNewEntry("experience")}
